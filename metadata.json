@@ -1,0 +1,6 @@
+{
+  "name": "Transport Permits Manager",
+  "description": "Comprehensive PWA transport permits management system with Firebase Firestore database, expiry tracking, Oman/country fee rules, and row duplication.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
