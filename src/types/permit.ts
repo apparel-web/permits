@@ -1,8 +1,12 @@
 export interface TransportPermit {
   id: string; // Unique small ID e.g. TRP-1001
+  shipperName?: string;
   shipperTradeLicNo: string;
   consignee: string;
   consigneeCRNo: string;
+  boeType?: string; // Import, Re-Export, Transit
+  collectionDate?: string;
+  invoiceNumber?: string;
   invoiceQty: string;
   cartons: string;
   pallets: string;
@@ -27,7 +31,7 @@ export interface TransportPermit {
   deliveryDate: string; // Expiry Date = Permit Issue Date + 4 days
   transportPermitNo: string;
   amtPaidInOMR: string; // 0.400 for Oman, 70.000 for others
-  remarks: string; // "Payment pending" if transportPermitNo is empty
+  remarks: string;
   createdAt?: string;
   updatedAt?: string;
 }
