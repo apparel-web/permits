@@ -119,11 +119,16 @@ export default function App() {
   const handleQuickAddPermitNo = async (id: string, permitNo: string, issueDateInput?: string) => {
     const existing = permits.find((p) => p.id === id);
     if (!existing) return;
-    const issueFormatted = issueDateInput
-      ? fromInputDate(issueDateInput)
-      : existing.permitIssueDate || formatDateDDMMYYYY(new Date());
-    const deliveryFormatted = calculateDeliveryDate(issueFormatted);
     const finalPermitNo = permitNo.trim() || existing.transportPermitNo || '';
+
+    const hasNewPaymentDate = Boolean(issueDateInput && issueDateInput.trim());
+    const issueFormatted = hasNewPaymentDate
+      ? fromInputDate(issueDateInput!)
+      : existing.permitIssueDate || '';
+    const deliveryFormatted = hasNewPaymentDate
+      ? calculateDeliveryDate(issueFormatted)
+      : existing.deliveryDate || '';
+
     const updated: TransportPermit = {
       ...existing,
       transportPermitNo: finalPermitNo,
@@ -133,7 +138,11 @@ export default function App() {
     };
     const saved = await savePermit(updated, true);
     setPermits((prev) => prev.map((p) => (p.id === id ? saved : p)));
-    showToast(`Payment date ${issueFormatted} saved for ${id}`);
+    if (hasNewPaymentDate) {
+      showToast(`Payment date ${issueFormatted} saved for ${id}`);
+    } else {
+      showToast(`Ticket #${finalPermitNo} saved — moved to Payment Pending`);
+    }
   };
 
   const handleCopyRowText = async (p: TransportPermit) => {

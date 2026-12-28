@@ -14,7 +14,8 @@ import {
   Calendar,
   Wallet,
   Check,
-  ClipboardCopy
+  ClipboardCopy,
+  FilePlus2
 } from 'lucide-react';
 
 interface PermitTableProps {
@@ -61,19 +62,32 @@ export const PermitTable: React.FC<PermitTableProps> = ({
 
     if (!matchesSearch) return false;
 
-    const { status } = getPermitStatus(p.deliveryDate, p.permitIssueDate);
-    const isPending = status === 'Pending Payment';
+    const { status } = getPermitStatus(p.deliveryDate, p.permitIssueDate, p.transportPermitNo);
 
+    if (selectedFilter === 'Need to Apply' && status !== 'Need to Apply') return false;
+    if (selectedFilter === 'Payment Pending' && status !== 'Pending Payment') return false;
     if (selectedFilter === 'Till Valid' && status !== 'Valid' && status !== 'Expiring Soon') return false;
     if (selectedFilter === 'Valid' && status !== 'Valid') return false;
     if (selectedFilter === 'Expiring Soon' && status !== 'Expiring Soon') return false;
     if (selectedFilter === 'Expired' && status !== 'Expired') return false;
-    if (selectedFilter === 'Payment Pending' && !isPending) return false;
 
     if (countryFilter !== 'ALL' && p.registeredCountry?.toUpperCase() !== countryFilter) return false;
 
     return true;
   });
+
+  const handleSaveTicketOnly = async (p: TransportPermit) => {
+    const ticketVal = (ticketInputs[p.id] ?? '').trim();
+    if (!ticketVal) return;
+    setSavingId(p.id);
+    await onQuickAddPermitNo(p.id, ticketVal);
+    setTicketInputs((prev) => {
+      const next = { ...prev };
+      delete next[p.id];
+      return next;
+    });
+    setSavingId(null);
+  };
 
   const handleSaveTicket = async (p: TransportPermit) => {
     const ticketVal = (ticketInputs[p.id] ?? p.transportPermitNo ?? '').trim();
@@ -119,11 +133,12 @@ export const PermitTable: React.FC<PermitTableProps> = ({
               className="bg-transparent text-slate-800 text-xs font-medium focus:outline-none cursor-pointer w-full"
             >
               <option value="all">All Status</option>
+              <option value="Need to Apply">Need to Apply</option>
+              <option value="Payment Pending">Payment Pending</option>
               <option value="Till Valid">Till Valid (Valid + Expiring)</option>
               <option value="Valid">Valid</option>
               <option value="Expiring Soon">Expiring Soon (1d)</option>
               <option value="Expired">Expired</option>
-              <option value="Payment Pending">Payment Pending</option>
             </select>
           </div>
 
@@ -163,7 +178,8 @@ export const PermitTable: React.FC<PermitTableProps> = ({
           </div>
         ) : (
           filteredPermits.map((p) => {
-            const statusInfo = getPermitStatus(p.deliveryDate, p.permitIssueDate);
+            const statusInfo = getPermitStatus(p.deliveryDate, p.permitIssueDate, p.transportPermitNo);
+            const isNeedToApply = statusInfo.status === 'Need to Apply';
             const isPendingPayment = statusInfo.status === 'Pending Payment';
 
             const cardBorder =
@@ -171,6 +187,8 @@ export const PermitTable: React.FC<PermitTableProps> = ({
                 ? 'border-red-300 bg-red-50/20'
                 : statusInfo.status === 'Expiring Soon'
                 ? 'border-amber-300 bg-amber-50/20'
+                : statusInfo.status === 'Need to Apply'
+                ? 'border-sky-300 bg-sky-50/20'
                 : statusInfo.status === 'Pending Payment'
                 ? 'border-purple-300 bg-purple-50/20'
                 : 'border-slate-200/90 bg-white';
@@ -190,6 +208,7 @@ export const PermitTable: React.FC<PermitTableProps> = ({
                     <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-semibold border inline-flex items-center gap-1 ${statusInfo.colorClass}`}>
                       {statusInfo.status === 'Expired' && <AlertCircle className="w-3 h-3 text-red-600" />}
                       {statusInfo.status === 'Expiring Soon' && <Clock className="w-3 h-3 text-amber-600" />}
+                      {statusInfo.status === 'Need to Apply' && <FilePlus2 className="w-3 h-3 text-sky-600" />}
                       {statusInfo.status === 'Pending Payment' && <Wallet className="w-3 h-3 text-purple-600" />}
                       {statusInfo.status === 'Valid' && <CheckCircle className="w-3 h-3 text-emerald-600" />}
                       {statusInfo.label}
@@ -269,35 +288,45 @@ export const PermitTable: React.FC<PermitTableProps> = ({
                     )}
                   </div>
 
+                  {isNeedToApply && (
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="text"
+                        value={ticketInputs[p.id] || ''}
+                        onChange={(e) => setTicketInputs((prev) => ({ ...prev, [p.id]: e.target.value }))}
+                        placeholder="Enter Draft / Ticket No..."
+                        className="flex-1 min-w-0 px-3 py-2 bg-white border border-sky-300 rounded-xl text-xs font-mono placeholder:font-sans text-slate-900 focus:outline-none focus:ring-2 focus:ring-sky-500"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => handleSaveTicketOnly(p)}
+                        disabled={savingId === p.id || !(ticketInputs[p.id] || '').trim()}
+                        className="px-3.5 py-2 bg-sky-600 hover:bg-sky-700 disabled:opacity-40 text-white rounded-xl text-xs font-semibold flex items-center gap-1 transition shrink-0"
+                      >
+                        <Check className="w-3.5 h-3.5" />
+                        <span>{savingId === p.id ? '...' : 'Save'}</span>
+                      </button>
+                    </div>
+                  )}
+
                   {isPendingPayment && (
-                    <div className="space-y-2">
-                      {!p.transportPermitNo?.trim() && (
-                        <input
-                          type="text"
-                          value={ticketInputs[p.id] || ''}
-                          onChange={(e) => setTicketInputs((prev) => ({ ...prev, [p.id]: e.target.value }))}
-                          placeholder="Draft / Ticket No. (optional)"
-                          className="w-full px-3 py-2 bg-white border border-purple-300 rounded-xl text-xs font-mono text-slate-900 focus:outline-none focus:ring-2 focus:ring-purple-500"
-                        />
-                      )}
-                      <div className="flex items-center gap-2">
-                        <input
-                          type="date"
-                          title="Payment / Permit Issue Date"
-                          value={dateInputs[p.id] ?? todayInputStr}
-                          onChange={(e) => setDateInputs((prev) => ({ ...prev, [p.id]: e.target.value }))}
-                          className="flex-1 px-3 py-2 bg-white border border-purple-300 rounded-xl text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-purple-500"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => handleSaveTicket(p)}
-                          disabled={savingId === p.id}
-                          className="px-4 py-2 bg-purple-600 hover:bg-purple-700 disabled:opacity-40 text-white rounded-xl text-xs font-semibold flex items-center gap-1 transition shrink-0"
-                        >
-                          <Check className="w-3.5 h-3.5" />
-                          <span>{savingId === p.id ? '...' : 'Mark Paid'}</span>
-                        </button>
-                      </div>
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="date"
+                        title="Payment / Permit Issue Date"
+                        value={dateInputs[p.id] ?? todayInputStr}
+                        onChange={(e) => setDateInputs((prev) => ({ ...prev, [p.id]: e.target.value }))}
+                        className="flex-1 min-w-0 px-3 py-2 bg-white border border-purple-300 rounded-xl text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-purple-500"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => handleSaveTicket(p)}
+                        disabled={savingId === p.id}
+                        className="px-4 py-2 bg-purple-600 hover:bg-purple-700 disabled:opacity-40 text-white rounded-xl text-xs font-semibold flex items-center gap-1 transition shrink-0"
+                      >
+                        <Check className="w-3.5 h-3.5" />
+                        <span>{savingId === p.id ? '...' : 'Mark Paid'}</span>
+                      </button>
                     </div>
                   )}
 
@@ -372,7 +401,8 @@ export const PermitTable: React.FC<PermitTableProps> = ({
                 </tr>
               ) : (
                 filteredPermits.map((p) => {
-                  const statusInfo = getPermitStatus(p.deliveryDate, p.permitIssueDate);
+                  const statusInfo = getPermitStatus(p.deliveryDate, p.permitIssueDate, p.transportPermitNo);
+                  const isNeedToApply = statusInfo.status === 'Need to Apply';
                   const isPendingPayment = statusInfo.status === 'Pending Payment';
 
                   const rowBg =
@@ -380,6 +410,8 @@ export const PermitTable: React.FC<PermitTableProps> = ({
                       ? 'bg-red-50/40 hover:bg-red-50/80'
                       : statusInfo.status === 'Expiring Soon'
                       ? 'bg-amber-50/40 hover:bg-amber-50/80'
+                      : statusInfo.status === 'Need to Apply'
+                      ? 'bg-sky-50/30 hover:bg-sky-50/60'
                       : statusInfo.status === 'Pending Payment'
                       ? 'bg-purple-50/30 hover:bg-purple-50/60'
                       : 'hover:bg-slate-50';
@@ -400,6 +432,7 @@ export const PermitTable: React.FC<PermitTableProps> = ({
                         <span className={`px-2.5 py-1 rounded-lg text-[10px] font-semibold inline-flex items-center gap-1.5 border ${statusInfo.colorClass}`}>
                           {statusInfo.status === 'Expired' && <AlertCircle className="w-3 h-3 text-red-600" />}
                           {statusInfo.status === 'Expiring Soon' && <Clock className="w-3 h-3 text-amber-600" />}
+                          {statusInfo.status === 'Need to Apply' && <FilePlus2 className="w-3 h-3 text-sky-600" />}
                           {statusInfo.status === 'Pending Payment' && <Wallet className="w-3 h-3 text-purple-600" />}
                           {statusInfo.status === 'Valid' && <CheckCircle className="w-3 h-3 text-emerald-600" />}
                           {statusInfo.label}
@@ -438,16 +471,28 @@ export const PermitTable: React.FC<PermitTableProps> = ({
                             >
                               {p.transportPermitNo}
                             </button>
-                          ) : !isPendingPayment ? (
-                            <span className="text-slate-400">-</span>
+                          ) : isNeedToApply ? (
+                            <>
+                              <input
+                                type="text"
+                                value={ticketInputs[p.id] || ''}
+                                onChange={(e) => setTicketInputs((prev) => ({ ...prev, [p.id]: e.target.value }))}
+                                placeholder="Ticket #"
+                                className="w-28 px-2 py-1 bg-white border border-sky-300 rounded-lg text-[11px] font-mono placeholder:font-sans text-slate-900 focus:outline-none focus:ring-2 focus:ring-sky-500"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => handleSaveTicketOnly(p)}
+                                disabled={savingId === p.id || !(ticketInputs[p.id] || '').trim()}
+                                title="Save Ticket No. (Move to Payment Pending)"
+                                className="px-2 py-1 bg-sky-600 hover:bg-sky-700 disabled:opacity-40 text-white rounded-lg text-[11px] font-semibold inline-flex items-center gap-1 transition"
+                              >
+                                <Check className="w-3 h-3" />
+                                <span>Save</span>
+                              </button>
+                            </>
                           ) : (
-                            <input
-                              type="text"
-                              value={ticketInputs[p.id] || ''}
-                              onChange={(e) => setTicketInputs((prev) => ({ ...prev, [p.id]: e.target.value }))}
-                              placeholder="Ticket #"
-                              className="w-24 px-2 py-1 bg-white border border-purple-300 rounded-lg text-[11px] font-mono text-slate-900 focus:outline-none focus:ring-2 focus:ring-purple-500"
-                            />
+                            <span className="text-slate-400">-</span>
                           )}
 
                           {isPendingPayment && (

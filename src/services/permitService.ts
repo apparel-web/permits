@@ -401,30 +401,44 @@ export const generateNextId = (existingPermits: TransportPermit[]): string => {
 };
 
 export interface PermitStatusInfo {
-  status: 'Pending Payment' | 'Expired' | 'Expiring Soon' | 'Valid';
+  status: 'Need to Apply' | 'Pending Payment' | 'Expired' | 'Expiring Soon' | 'Valid';
   daysLeft: number | null;
   label: string;
   colorClass: string;
 }
 
-// If payment / permit issue date is not entered yet, status is Draft / Pending Payment.
-// Once payment date is added, Expiring Soon triggers ONLY when 1 day (or 0 days) remains.
+// 1) No Ticket No & no Payment Date -> Need to Apply
+// 2) Has Ticket No but no Payment Date -> Payment Pending (Ready to Mark Paid)
+// 3) Has Payment Date -> Valid / Expiring Soon (<=1d) / Expired
 export const getPermitStatus = (
   deliveryDateStr: string,
-  permitIssueDateStr?: string
+  permitIssueDateStr?: string,
+  transportPermitNoStr?: string
 ): PermitStatusInfo => {
-  if (!permitIssueDateStr || !permitIssueDateStr.trim()) {
+  const hasTicketNo = Boolean(transportPermitNoStr && transportPermitNoStr.trim());
+  const hasPaymentDate = Boolean(permitIssueDateStr && permitIssueDateStr.trim());
+
+  if (!hasTicketNo && !hasPaymentDate) {
+    return {
+      status: 'Need to Apply',
+      daysLeft: null,
+      label: 'Need to Apply',
+      colorClass: 'bg-sky-50 text-sky-700 border-sky-200'
+    };
+  }
+
+  if (!hasPaymentDate) {
     return {
       status: 'Pending Payment',
       daysLeft: null,
-      label: 'Draft • Pending Payment',
+      label: 'Payment Pending',
       colorClass: 'bg-purple-50 text-purple-700 border-purple-200'
     };
   }
 
   const effectiveDelivery = deliveryDateStr?.trim()
     ? deliveryDateStr
-    : calculateDeliveryDate(permitIssueDateStr);
+    : calculateDeliveryDate(permitIssueDateStr || '');
   const expiryDate = parsePermitDate(effectiveDelivery);
   if (!expiryDate) {
     return { status: 'Valid', daysLeft: null, label: 'Valid', colorClass: 'bg-emerald-50 text-emerald-700 border-emerald-200' };

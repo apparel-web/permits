@@ -16,7 +16,8 @@ import {
   CheckCircle,
   AlertCircle,
   Clock,
-  Wallet
+  Wallet,
+  FilePlus2
 } from 'lucide-react';
 
 interface PermitReportModalProps {
@@ -32,7 +33,7 @@ export const PermitReportModal: React.FC<PermitReportModalProps> = ({
 }) => {
   if (!permit) return null;
 
-  const statusInfo = getPermitStatus(permit.deliveryDate, permit.permitIssueDate);
+  const statusInfo = getPermitStatus(permit.deliveryDate, permit.permitIssueDate, permit.transportPermitNo);
 
   // Exact QR payload shown when scanned
   const qrPayload = [
@@ -98,6 +99,7 @@ export const PermitReportModal: React.FC<PermitReportModalProps> = ({
                   >
                     {statusInfo.status === 'Expired' && <AlertCircle className="w-3.5 h-3.5 text-red-600" />}
                     {statusInfo.status === 'Expiring Soon' && <Clock className="w-3.5 h-3.5 text-amber-600" />}
+                    {statusInfo.status === 'Need to Apply' && <FilePlus2 className="w-3.5 h-3.5 text-sky-600" />}
                     {statusInfo.status === 'Pending Payment' && <Wallet className="w-3.5 h-3.5 text-purple-600" />}
                     {statusInfo.status === 'Valid' && <CheckCircle className="w-3.5 h-3.5 text-emerald-600" />}
                     {statusInfo.label}

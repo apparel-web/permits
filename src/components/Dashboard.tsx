@@ -12,7 +12,8 @@ import {
   Truck,
   Check,
   Copy,
-  ShieldCheck
+  ShieldCheck,
+  FilePlus2
 } from 'lucide-react';
 
 interface DashboardProps {
@@ -37,6 +38,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
   const [savingId, setSavingId] = useState<string | null>(null);
   const todayInputStr = toInputDate(formatDateDDMMYYYY(new Date()));
 
+  let needToApplyCount = 0;
   let validCount = 0;
   let expiringSoonCount = 0;
   let expiredCount = 0;
@@ -46,23 +48,25 @@ export const Dashboard: React.FC<DashboardProps> = ({
   let otherCount = 0;
 
   const urgentExpiryList: TransportPermit[] = [];
+  const needToApplyList: TransportPermit[] = [];
   const pendingPaymentList: TransportPermit[] = [];
 
   permits.forEach((p) => {
-    const { status } = getPermitStatus(p.deliveryDate, p.permitIssueDate);
-    if (status === 'Valid') validCount++;
-    else if (status === 'Expiring Soon') {
+    const { status } = getPermitStatus(p.deliveryDate, p.permitIssueDate, p.transportPermitNo);
+    if (status === 'Need to Apply') {
+      needToApplyCount++;
+      needToApplyList.push(p);
+    } else if (status === 'Pending Payment') {
+      pendingPaymentCount++;
+      pendingPaymentList.push(p);
+    } else if (status === 'Valid') {
+      validCount++;
+    } else if (status === 'Expiring Soon') {
       expiringSoonCount++;
       urgentExpiryList.push(p);
     } else if (status === 'Expired') {
       expiredCount++;
       urgentExpiryList.push(p);
-    }
-
-    const isPending = !p.permitIssueDate?.trim();
-    if (isPending) {
-      pendingPaymentCount++;
-      pendingPaymentList.push(p);
     }
 
     const amt = parseFloat(p.amtPaidInOMR || '0');
@@ -75,17 +79,26 @@ export const Dashboard: React.FC<DashboardProps> = ({
     else otherCount++;
   });
 
-  const handleSaveTicket = async (p: TransportPermit) => {
-    const ticketVal = (ticketInputs[p.id] ?? p.transportPermitNo ?? '').trim();
-    const selectedDate = dateInputs[p.id] || todayInputStr;
-    if (!selectedDate) return;
+  // Save ONLY the Ticket No. for Need to Apply items (moves them to Payment Pending)
+  const handleSaveTicketOnly = async (p: TransportPermit) => {
+    const ticketVal = (ticketInputs[p.id] ?? '').trim();
+    if (!ticketVal) return;
     setSavingId(p.id);
-    await onQuickAddPermitNo(p.id, ticketVal, selectedDate);
+    await onQuickAddPermitNo(p.id, ticketVal);
     setTicketInputs((prev) => {
       const next = { ...prev };
       delete next[p.id];
       return next;
     });
+    setSavingId(null);
+  };
+
+  // Save Payment Date for Payment Pending items (already have Ticket No.)
+  const handleMarkPaid = async (p: TransportPermit) => {
+    const selectedDate = dateInputs[p.id] || todayInputStr;
+    if (!selectedDate) return;
+    setSavingId(p.id);
+    await onQuickAddPermitNo(p.id, p.transportPermitNo, selectedDate);
     setDateInputs((prev) => {
       const next = { ...prev };
       delete next[p.id];
@@ -103,6 +116,20 @@ export const Dashboard: React.FC<DashboardProps> = ({
       filter: 'all',
       icon: FileText,
       color: 'text-blue-600 bg-blue-50 border-blue-200'
+    },
+    {
+      label: 'Need to Apply',
+      count: needToApplyCount,
+      filter: 'Need to Apply',
+      icon: FilePlus2,
+      color: 'text-sky-600 bg-sky-50 border-sky-200'
+    },
+    {
+      label: 'Payment Pending',
+      count: pendingPaymentCount,
+      filter: 'Payment Pending',
+      icon: Wallet,
+      color: 'text-purple-600 bg-purple-50 border-purple-200'
     },
     {
       label: 'Till Valid',
@@ -131,13 +158,6 @@ export const Dashboard: React.FC<DashboardProps> = ({
       filter: 'Expired',
       icon: AlertTriangle,
       color: 'text-red-600 bg-red-50 border-red-200'
-    },
-    {
-      label: 'Payment Pending',
-      count: pendingPaymentCount,
-      filter: 'Payment Pending',
-      icon: Wallet,
-      color: 'text-purple-600 bg-purple-50 border-purple-200'
     }
   ];
 
@@ -166,7 +186,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
       </div>
 
       {/* Summary KPI Grid */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+      <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-7 gap-2.5">
         {kpiCards.map((card) => {
           const Icon = card.icon;
           return (
@@ -225,9 +245,87 @@ export const Dashboard: React.FC<DashboardProps> = ({
         </div>
       </div>
 
-      {/* Actionable Two-Column Workbench: Payment Pending + Expiring/Expired */}
+      {/* Actionable Workbench: Need to Apply + Payment Pending */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        {/* Pending Payments with Direct Inline Ticket Entry */}
+        {/* Need to Apply (No Ticket No yet) */}
+        <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden flex flex-col">
+          <div className="px-4 py-3.5 bg-sky-50/70 border-b border-sky-100 flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <FilePlus2 className="w-4 h-4 text-sky-600" />
+              <h2 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
+                Need to Apply ({needToApplyList.length})
+              </h2>
+            </div>
+            <button
+              onClick={() => onNavigateToPermits('Need to Apply')}
+              className="text-[11px] font-semibold text-sky-700 hover:underline"
+            >
+              See all
+            </button>
+          </div>
+
+          <div className="divide-y divide-slate-100">
+            {needToApplyList.length === 0 ? (
+              <div className="p-6 text-center text-xs text-slate-400">
+                All permits have a Ticket / Draft number assigned.
+              </div>
+            ) : (
+              needToApplyList.slice(0, 5).map((p) => (
+                <div key={p.id} className="p-3.5 space-y-2">
+                  <div className="flex items-center justify-between text-xs gap-2">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <button
+                        type="button"
+                        onClick={() => onViewReport(p)}
+                        title="View Full Report & QR"
+                        className="font-mono font-bold text-blue-600 hover:underline cursor-pointer"
+                      >
+                        {p.id}
+                      </button>
+                      <span className="font-semibold text-slate-800">Truck {p.truckNo}</span>
+                      <span className="px-1.5 py-0.5 bg-slate-100 rounded text-[10px] font-medium text-slate-700">
+                        {p.registeredCountry}
+                      </span>
+                    </div>
+                    <span className="font-bold text-emerald-700 text-xs shrink-0">{p.amtPaidInOMR} OMR</span>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] text-slate-500">
+                    <span className="truncate max-w-[200px]" title={p.driver || 'N/A'}>
+                      Driver: <span className="font-medium text-slate-700">{p.driver || 'N/A'}</span>
+                    </span>
+                    <span className="text-slate-300">•</span>
+                    <span className="font-mono truncate max-w-[200px]" title={p.invoiceNumber || 'N/A'}>
+                      Inv: <span className="font-medium text-slate-700">{p.invoiceNumber || 'N/A'}</span>
+                    </span>
+                  </div>
+
+                  {/* Direct Inline Ticket No. Entry (moves record to Payment Pending) */}
+                  <div className="flex items-center gap-2 pt-0.5 min-w-0">
+                    <input
+                      type="text"
+                      value={ticketInputs[p.id] || ''}
+                      onChange={(e) => setTicketInputs((prev) => ({ ...prev, [p.id]: e.target.value }))}
+                      placeholder="Enter Draft / Ticket No..."
+                      className="flex-1 h-9 min-w-0 px-3 bg-slate-50 border border-sky-300 rounded-lg text-xs text-slate-900 font-mono placeholder:font-sans placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-sky-500 focus:bg-white transition"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => handleSaveTicketOnly(p)}
+                      disabled={savingId === p.id || !(ticketInputs[p.id] || '').trim()}
+                      className="h-9 px-3.5 bg-sky-600 hover:bg-sky-700 disabled:opacity-40 text-white rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition shrink-0 whitespace-nowrap"
+                    >
+                      <Check className="w-3.5 h-3.5 shrink-0" />
+                      <span>{savingId === p.id ? 'Saving...' : 'Save Ticket'}</span>
+                    </button>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+
+        {/* Pending Payments (Has Ticket No, Missing Payment Date) */}
         <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden flex flex-col">
           <div className="px-4 py-3.5 bg-purple-50/70 border-b border-purple-100 flex items-center justify-between">
             <div className="flex items-center gap-2">
@@ -247,7 +345,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
           <div className="divide-y divide-slate-100">
             {pendingPaymentList.length === 0 ? (
               <div className="p-6 text-center text-xs text-slate-400">
-                All permits have payment dates recorded.
+                No tickets waiting for payment right now.
               </div>
             ) : (
               pendingPaymentList.slice(0, 5).map((p) => (
@@ -266,16 +364,14 @@ export const Dashboard: React.FC<DashboardProps> = ({
                       <span className="px-1.5 py-0.5 bg-slate-100 rounded text-[10px] font-medium text-slate-700">
                         {p.registeredCountry}
                       </span>
-                      {p.transportPermitNo && (
-                        <button
-                          type="button"
-                          onClick={() => onViewReport(p)}
-                          title="Click to open full report with QR code"
-                          className="px-1.5 py-0.5 bg-purple-50 hover:bg-purple-100 border border-purple-200 rounded text-[10px] font-mono font-semibold text-purple-700 transition cursor-pointer"
-                        >
-                          #{p.transportPermitNo}
-                        </button>
-                      )}
+                      <button
+                        type="button"
+                        onClick={() => onViewReport(p)}
+                        title="Click to open full report with QR code"
+                        className="px-1.5 py-0.5 bg-purple-50 hover:bg-purple-100 border border-purple-200 rounded text-[10px] font-mono font-semibold text-purple-700 transition cursor-pointer"
+                      >
+                        #{p.transportPermitNo}
+                      </button>
                     </div>
                     <span className="font-bold text-emerald-700 text-xs shrink-0">{p.amtPaidInOMR} OMR</span>
                   </div>
@@ -290,125 +386,107 @@ export const Dashboard: React.FC<DashboardProps> = ({
                     </span>
                   </div>
 
-                  {/* Direct Inline Payment Date Update (and Ticket No if missing) */}
-                  <div className="flex flex-col sm:flex-row sm:items-end gap-2 pt-0.5 min-w-0">
-                    {!p.transportPermitNo?.trim() && (
-                      <div className="flex-1 min-w-0">
-                        <label className="block text-[10px] font-medium text-slate-400 mb-1 leading-none">
-                          Draft / Ticket No.
-                        </label>
-                        <input
-                          type="text"
-                          value={ticketInputs[p.id] || ''}
-                          onChange={(e) => setTicketInputs((prev) => ({ ...prev, [p.id]: e.target.value }))}
-                          placeholder="Enter ticket no..."
-                          className="w-full h-9 min-w-0 px-2.5 bg-slate-50 border border-slate-300 rounded-lg text-xs text-slate-900 font-mono placeholder:font-sans placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-purple-500 focus:bg-white transition"
-                        />
-                      </div>
-                    )}
-                    <div className="flex items-end gap-2 shrink-0 sm:shrink-0 min-w-0">
-                      <div className={!p.transportPermitNo?.trim() ? 'flex-1 sm:flex-none sm:w-[144px] min-w-0' : 'flex-1 sm:flex-none sm:w-[180px] min-w-0'}>
-                        <label className="block text-[10px] font-medium text-slate-400 mb-1 leading-none">
-                          Payment Date
-                        </label>
-                        <input
-                          type="date"
-                          aria-label="Payment Date"
-                          title="Payment / Permit Issue Date"
-                          value={dateInputs[p.id] ?? todayInputStr}
-                          onChange={(e) => setDateInputs((prev) => ({ ...prev, [p.id]: e.target.value }))}
-                          className="w-full h-9 px-2 bg-slate-50 border border-purple-300 rounded-lg text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-purple-500 focus:bg-white transition"
-                        />
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => handleSaveTicket(p)}
-                        disabled={savingId === p.id}
-                        className="h-9 px-3 bg-purple-600 hover:bg-purple-700 disabled:opacity-40 text-white rounded-lg text-xs font-semibold flex items-center justify-center gap-1 transition shrink-0 whitespace-nowrap"
-                      >
-                        <Check className="w-3.5 h-3.5 shrink-0" />
-                        <span>{savingId === p.id ? 'Saving...' : 'Mark Paid'}</span>
-                      </button>
-                    </div>
+                  {/* Direct Inline Payment Date Update (single clean row) */}
+                  <div className="flex items-center gap-2 pt-0.5 min-w-0">
+                    <label className="text-[11px] font-medium text-slate-500 shrink-0 whitespace-nowrap">
+                      Payment Date:
+                    </label>
+                    <input
+                      type="date"
+                      aria-label="Payment Date"
+                      title="Payment / Permit Issue Date"
+                      value={dateInputs[p.id] ?? todayInputStr}
+                      onChange={(e) => setDateInputs((prev) => ({ ...prev, [p.id]: e.target.value }))}
+                      className="flex-1 h-9 min-w-0 px-2.5 bg-slate-50 border border-purple-300 rounded-lg text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-purple-500 focus:bg-white transition"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => handleMarkPaid(p)}
+                      disabled={savingId === p.id}
+                      className="h-9 px-3.5 bg-purple-600 hover:bg-purple-700 disabled:opacity-40 text-white rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition shrink-0 whitespace-nowrap"
+                    >
+                      <Check className="w-3.5 h-3.5 shrink-0" />
+                      <span>{savingId === p.id ? 'Saving...' : 'Mark Paid'}</span>
+                    </button>
                   </div>
                 </div>
               ))
             )}
           </div>
         </div>
+      </div>
 
-        {/* Expiry Alerts (1-Day Expiring Soon & Expired) */}
-        <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden flex flex-col">
-          <div className="px-4 py-3.5 bg-amber-50/70 border-b border-amber-100 flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <AlertTriangle className="w-4 h-4 text-amber-600" />
-              <h2 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
-                Expiry Alerts ({urgentExpiryList.length})
-              </h2>
-            </div>
-            <button
-              onClick={() => onNavigateToPermits('Expiring Soon')}
-              className="text-[11px] font-semibold text-amber-700 hover:underline"
-            >
-              Expiring Soon
-            </button>
+      {/* Expiry Alerts (1-Day Expiring Soon & Expired) */}
+      <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden flex flex-col">
+        <div className="px-4 py-3.5 bg-amber-50/70 border-b border-amber-100 flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 text-amber-600" />
+            <h2 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
+              Expiry Alerts ({urgentExpiryList.length})
+            </h2>
           </div>
+          <button
+            onClick={() => onNavigateToPermits('Expiring Soon')}
+            className="text-[11px] font-semibold text-amber-700 hover:underline"
+          >
+            Expiring Soon
+          </button>
+        </div>
 
-          <div className="divide-y divide-slate-100">
-            {urgentExpiryList.length === 0 ? (
-              <div className="p-6 text-center text-xs text-slate-400">
-                No expired or 1-day expiring permits right now.
-              </div>
-            ) : (
-              urgentExpiryList.slice(0, 5).map((p) => {
-                const info = getPermitStatus(p.deliveryDate, p.permitIssueDate);
-                return (
-                  <div key={p.id} className="p-3.5 flex items-center justify-between gap-3">
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2">
+        <div className="grid grid-cols-1 md:grid-cols-2 divide-y divide-slate-100 md:divide-y-0">
+          {urgentExpiryList.length === 0 ? (
+            <div className="p-6 text-center text-xs text-slate-400 md:col-span-2">
+              No expired or 1-day expiring permits right now.
+            </div>
+          ) : (
+            urgentExpiryList.slice(0, 6).map((p) => {
+              const info = getPermitStatus(p.deliveryDate, p.permitIssueDate, p.transportPermitNo);
+              return (
+                <div key={p.id} className="p-3.5 flex items-center justify-between gap-3 md:border-b md:border-slate-100 md:odd:border-r">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <button
+                        type="button"
+                        onClick={() => onViewReport(p)}
+                        title="View Full Report & QR"
+                        className="font-mono font-bold text-blue-600 hover:underline text-xs cursor-pointer"
+                      >
+                        {p.id}
+                      </button>
+                      {p.transportPermitNo && (
                         <button
                           type="button"
                           onClick={() => onViewReport(p)}
-                          title="View Full Report & QR"
-                          className="font-mono font-bold text-blue-600 hover:underline text-xs cursor-pointer"
+                          title="Open Full Report & QR"
+                          className="px-1.5 py-0.5 bg-slate-100 hover:bg-blue-50 hover:text-blue-700 hover:border-blue-200 border border-slate-200 rounded text-[10px] font-mono font-semibold text-slate-700 transition cursor-pointer"
                         >
-                          {p.id}
+                          {p.transportPermitNo}
                         </button>
-                        {p.transportPermitNo && (
-                          <button
-                            type="button"
-                            onClick={() => onViewReport(p)}
-                            title="Open Full Report & QR"
-                            className="px-1.5 py-0.5 bg-slate-100 hover:bg-blue-50 hover:text-blue-700 hover:border-blue-200 border border-slate-200 rounded text-[10px] font-mono font-semibold text-slate-700 transition cursor-pointer"
-                          >
-                            {p.transportPermitNo}
-                          </button>
-                        )}
-                        <span className={`px-2 py-0.5 rounded-md text-[10px] font-semibold border ${info.colorClass}`}>
-                          {info.label}
-                        </span>
-                      </div>
-                      <div className="text-xs text-slate-700 mt-1 truncate">
-                        Truck <span className="font-semibold">{p.truckNo}</span> • {p.consignee}
-                      </div>
-                      <div className="text-[11px] text-slate-400 font-mono">
-                        Expiry: {p.deliveryDate}
-                      </div>
+                      )}
+                      <span className={`px-2 py-0.5 rounded-md text-[10px] font-semibold border ${info.colorClass}`}>
+                        {info.label}
+                      </span>
                     </div>
-
-                    <button
-                      onClick={() => onDuplicate(p)}
-                      title="Copy row with new Tracking ID"
-                      className="shrink-0 px-3 py-1.5 bg-slate-100 hover:bg-blue-600 text-slate-700 hover:text-white rounded-xl text-xs font-semibold flex items-center gap-1 transition"
-                    >
-                      <Copy className="w-3.5 h-3.5" />
-                      <span>Copy</span>
-                    </button>
+                    <div className="text-xs text-slate-700 mt-1 truncate">
+                      Truck <span className="font-semibold">{p.truckNo}</span> • {p.consignee}
+                    </div>
+                    <div className="text-[11px] text-slate-400 font-mono">
+                      Expiry: {p.deliveryDate}
+                    </div>
                   </div>
-                );
-              })
-            )}
-          </div>
+
+                  <button
+                    onClick={() => onDuplicate(p)}
+                    title="Copy row with new Tracking ID"
+                    className="shrink-0 px-3 py-1.5 bg-slate-100 hover:bg-blue-600 text-slate-700 hover:text-white rounded-xl text-xs font-semibold flex items-center gap-1 transition"
+                  >
+                    <Copy className="w-3.5 h-3.5" />
+                    <span>Copy</span>
+                  </button>
+                </div>
+              );
+            })
+          )}
         </div>
       </div>
     </div>
