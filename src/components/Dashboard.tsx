@@ -291,32 +291,43 @@ export const Dashboard: React.FC<DashboardProps> = ({
                   </div>
 
                   {/* Direct Inline Payment Date Update (and Ticket No if missing) */}
-                  <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                  <div className="flex flex-col sm:flex-row sm:items-end gap-2 pt-0.5 min-w-0">
                     {!p.transportPermitNo?.trim() && (
-                      <input
-                        type="text"
-                        value={ticketInputs[p.id] || ''}
-                        onChange={(e) => setTicketInputs((prev) => ({ ...prev, [p.id]: e.target.value }))}
-                        placeholder="Draft / Ticket No..."
-                        className="flex-1 min-w-0 px-3 py-1.5 bg-slate-50 border border-slate-300 rounded-lg text-xs text-slate-900 font-mono focus:outline-none focus:ring-2 focus:ring-purple-500"
-                      />
+                      <div className="flex-1 min-w-0">
+                        <label className="block text-[10px] font-medium text-slate-400 mb-1 leading-none">
+                          Draft / Ticket No.
+                        </label>
+                        <input
+                          type="text"
+                          value={ticketInputs[p.id] || ''}
+                          onChange={(e) => setTicketInputs((prev) => ({ ...prev, [p.id]: e.target.value }))}
+                          placeholder="Enter ticket no..."
+                          className="w-full h-9 min-w-0 px-2.5 bg-slate-50 border border-slate-300 rounded-lg text-xs text-slate-900 font-mono placeholder:font-sans placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-purple-500 focus:bg-white transition"
+                        />
+                      </div>
                     )}
-                    <div className="flex items-center gap-2 flex-1">
-                      <span className="text-[11px] font-medium text-slate-500 shrink-0">Payment Date:</span>
-                      <input
-                        type="date"
-                        title="Payment / Permit Issue Date"
-                        value={dateInputs[p.id] ?? todayInputStr}
-                        onChange={(e) => setDateInputs((prev) => ({ ...prev, [p.id]: e.target.value }))}
-                        className="flex-1 px-2.5 py-1.5 bg-slate-50 border border-purple-300 rounded-lg text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-purple-500"
-                      />
+                    <div className="flex items-end gap-2 shrink-0 sm:shrink-0 min-w-0">
+                      <div className={!p.transportPermitNo?.trim() ? 'flex-1 sm:flex-none sm:w-[144px] min-w-0' : 'flex-1 sm:flex-none sm:w-[180px] min-w-0'}>
+                        <label className="block text-[10px] font-medium text-slate-400 mb-1 leading-none">
+                          Payment Date
+                        </label>
+                        <input
+                          type="date"
+                          aria-label="Payment Date"
+                          title="Payment / Permit Issue Date"
+                          value={dateInputs[p.id] ?? todayInputStr}
+                          onChange={(e) => setDateInputs((prev) => ({ ...prev, [p.id]: e.target.value }))}
+                          className="w-full h-9 px-2 bg-slate-50 border border-purple-300 rounded-lg text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-purple-500 focus:bg-white transition"
+                        />
+                      </div>
                       <button
+                        type="button"
                         onClick={() => handleSaveTicket(p)}
                         disabled={savingId === p.id}
-                        className="px-3 py-1.5 bg-purple-600 hover:bg-purple-700 disabled:opacity-40 text-white rounded-lg text-xs font-semibold flex items-center gap-1 transition shrink-0"
+                        className="h-9 px-3 bg-purple-600 hover:bg-purple-700 disabled:opacity-40 text-white rounded-lg text-xs font-semibold flex items-center justify-center gap-1 transition shrink-0 whitespace-nowrap"
                       >
-                        <Check className="w-3.5 h-3.5" />
-                        <span>{savingId === p.id ? 'Saving' : 'Mark Paid'}</span>
+                        <Check className="w-3.5 h-3.5 shrink-0" />
+                        <span>{savingId === p.id ? 'Saving...' : 'Mark Paid'}</span>
                       </button>
                     </div>
                   </div>
